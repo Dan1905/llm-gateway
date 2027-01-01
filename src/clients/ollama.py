@@ -16,14 +16,28 @@ class ChatResult:
     completion_tokens: int
     total_duration_ms : float
 
-def is_available() -> bool:
+def is_model_available() -> bool:
     try:
         response = httpx.get(f"{settings.ollama_base_url}/api/tags", timeout=3.0)
         response.raise_for_status()
-    except httpx.HTTPError:
+        models = response.json()["models"]
+    except (httpx.HTTPError, KeyError, TypeError, ValueError):
         return False
 
-    return True
+    if not isinstance(models, list):
+        return False
+
+    model_names = {
+        model["name"]
+        for model in models
+        if isinstance(model, dict) and isinstance(model.get("name"), str)
+    }
+    configured_model = settings.ollama_model
+    model_name, separator, tag = configured_model.rpartition(":")
+    if not separator or "/" in tag:
+        configured_model = f"{configured_model}:latest"
+
+    return configured_model in model_names
 
 async def generate_chat_response(prompt: str)->ChatResult:
     ollama_url = f"{settings.ollama_base_url}/api/chat"
